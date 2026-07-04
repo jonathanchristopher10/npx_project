@@ -38,6 +38,8 @@ export async function generatePersona(
           ],
         },
       ],
+      // Portrait output so the result natively fills a phone screen.
+      config: { imageConfig: { aspectRatio: "3:4" } },
     });
   } catch (err) {
     // Normalize common Gemini API failures into stable codes for the route.

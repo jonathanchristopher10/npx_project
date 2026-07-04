@@ -40,3 +40,72 @@ export function fileToImage(file: File): Promise<HTMLImageElement> {
     img.src = url;
   });
 }
+
+function loadImage(src: string, crossOrigin: boolean): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    if (crossOrigin) img.crossOrigin = "anonymous";
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("Could not load image"));
+    img.src = src;
+  });
+}
+
+/**
+ * Draw the generated image and burn the NETFLIX + show logo onto the top, so
+ * the downloaded / shared file carries the branding (matching what's on screen).
+ * Returns null if the source image can't be drawn to a canvas (e.g. blocked by
+ * CORS), so callers can fall back to the raw image.
+ */
+export async function renderBrandedImage(
+  imageUrl: string,
+  opts: { title: string; accent: string },
+): Promise<Blob | null> {
+  try {
+    const isDataUrl = imageUrl.startsWith("data:");
+    const img = await loadImage(imageUrl, !isDataUrl);
+    const w = img.naturalWidth;
+    const h = img.naturalHeight;
+
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+
+    ctx.drawImage(img, 0, 0, w, h);
+
+    // Top scrim for legibility.
+    const scrim = ctx.createLinearGradient(0, 0, 0, h * 0.22);
+    scrim.addColorStop(0, "rgba(0,0,0,0.55)");
+    scrim.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = scrim;
+    ctx.fillRect(0, 0, w, h * 0.22);
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    ctx.shadowColor = "rgba(0,0,0,0.6)";
+    ctx.shadowBlur = w * 0.012;
+
+    // NETFLIX wordmark
+    const nSize = Math.round(w * 0.032);
+    ctx.font = `800 ${nSize}px Arial, Helvetica, sans-serif`;
+    ctx.fillStyle = "#e50914";
+    // letterSpacing is supported in modern canvas; ignored where unavailable.
+    (ctx as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = `${Math.round(nSize * 0.35)}px`;
+    ctx.fillText("NETFLIX", w / 2, h * 0.05);
+
+    // Show title
+    const tSize = Math.round(w * 0.075);
+    ctx.font = `900 ${tSize}px Arial, Helvetica, sans-serif`;
+    ctx.fillStyle = opts.accent;
+    (ctx as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = "0px";
+    ctx.fillText(opts.title.toUpperCase(), w / 2, h * 0.05 + nSize * 1.6);
+
+    return await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob((b) => resolve(b), "image/png"),
+    );
+  } catch {
+    return null;
+  }
+}

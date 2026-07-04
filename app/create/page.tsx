@@ -95,6 +95,7 @@ function CreateFlow() {
           <ResultView
             imageUrl={resultUrl}
             themeTitle={theme.title}
+            accent={theme.accent}
             onStartOver={startOver}
           />
         )}
